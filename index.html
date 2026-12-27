@@ -26,6 +26,7 @@ h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:0 0 12px}p{margin:0 0 
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:20px}
 #player,#player iframe,iframe#player{display:block;width:100%;aspect-ratio:16/9;min-height:200px;border:0}
 .frame{background:#000;margin-bottom:12px}
+.embed{display:block;width:100%;border:0;border-radius:8px}audio{display:block;width:100%;margin:6px 0 14px}
 ul{list-style:none;margin:0;padding:0}
 li{padding:10px 0;border-top:1px solid var(--line)}li:first-child{border:0}
 .row{display:flex;justify-content:space-between;gap:12px}
@@ -47,7 +48,7 @@ footer{font-size:14px;color:var(--mute)}
 <div id="soon" hidden><h1 id="soon-title"></h1><p class="mute" id="soon-text"></p></div>
 <div id="test">
 <h1>Connection test</h1>
-<p class="mute">Shows what works on this computer. Do the two steps, then copy the report.</p>
+<p class="mute">Shows what works on this computer. Do the four steps, then copy the report.</p>
 <div class="cols">
 <div>
 <section>
@@ -63,6 +64,20 @@ footer{font-size:14px;color:var(--mute)}
 <button id="go">Run API test</button>
 </form>
 <p class="d" style="margin:12px 0 0">The key is sent only to Google. It is not saved, not in the report, and disappears when you close or reload the page. One test uses 1 of your 10,000 free daily units.</p>
+</section>
+<section>
+<h2>Step 3: Play a podcast</h2>
+<p><strong>A. Apple player:</strong> press play on any Acquired episode.</p>
+<iframe class="embed" title="Acquired on Apple Podcasts" height="450" loading="lazy" allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write" sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation" src="https://embed.podcasts.apple.com/us/podcast/acquired/id1050462261"></iframe>
+<p style="margin-top:12px">Did you hear it? The page cannot detect this itself.<br>
+<button type="button" id="apple-yes">Yes, it played</button> <button type="button" id="apple-no">No</button></p>
+<p><strong>B. My Tube's own player:</strong> press play on each. The sound comes directly from the podcast's own server.</p>
+<div id="feeds"></div>
+</section>
+<section>
+<h2>Step 4: Play a Vimeo video</h2>
+<iframe class="embed" id="vimeo" title="Vimeo test video" style="aspect-ratio:16/9" loading="lazy" allow="autoplay; fullscreen; encrypted-media" src="https://player.vimeo.com/video/76979871?muted=1&amp;dnt=1"></iframe>
+<p class="d" style="margin:12px 0 0">A second video source, in case YouTube is blocked.</p>
 </section>
 </div>
 <div>
@@ -92,7 +107,11 @@ const tests = {
   thumb:  {name:"Thumbnails", state:"wait", detail:"Loading a picture from i.ytimg.com."},
   script: {name:"YouTube player code", state:"wait", detail:"Loading from www.youtube.com."},
   play:   {name:"Video playback", state:"wait", detail:"Press play in step 1."},
-  api:    {name:"YouTube Data API", state:"wait", detail:"Enter your key in step 2."}
+  api:    {name:"YouTube Data API", state:"wait", detail:"Enter your key in step 2."},
+  apple:  {name:"Podcast: Apple player", state:"wait", detail:"Answer Yes or No in step 3A."},
+  acquired: {name:"Podcast: Acquired, own player", state:"wait", detail:"Loading the episode list."},
+  fastmoney:{name:"Podcast: Fast Money, own player", state:"wait", detail:"Loading the episode list."},
+  vimeo:  {name:"Vimeo video", state:"wait", detail:"Press play in step 4."}
 };
 function render(){
   $("list").replaceChildren(...Object.values(tests).map(t => {
@@ -192,6 +211,57 @@ $("form").addEventListener("submit", async ev => {
   } finally { clearTimeout(timer); $("go").disabled = false; }
 });
 
+// Apple's player reports nothing to this page, so the user answers
+$("apple-yes").addEventListener("click", () => set("apple", "ok", "You confirmed that it played."));
+$("apple-no").addEventListener("click", () => set("apple", "bad", "You reported that it did not play. embed.podcasts.apple.com may be blocked."));
+
+// Podcast feeds, read directly from each show's own public feed
+const FEEDS = {
+  acquired:  ["Acquired", "https://feeds.transistor.fm/acquired"],
+  fastmoney: ["CNBC's Fast Money", "https://feeds.simplecast.com/szW8tJ16"]
+};
+async function loadFeed(id){
+  const [name, url] = FEEDS[id], host = new URL(url).host;
+  const box = document.createElement("div"), label = document.createElement("div"), audio = document.createElement("audio");
+  label.textContent = name; audio.controls = true; audio.preload = "none"; audio.setAttribute("aria-label", name);
+  box.append(label, audio); $("feeds").append(box);
+  let xml;
+  try {
+    const res = await fetch(url, {signal: AbortSignal.timeout(20000)});
+    if (!res.ok) { set(id, "bad", host + " answered with error " + res.status + "."); return; }
+    xml = await res.text();
+  } catch (e) {
+    // An opaque request tells a blocked host apart from a feed that forbids reading by websites
+    let reachable = false;
+    try { await fetch(url, {mode: "no-cors", signal: AbortSignal.timeout(10000)}); reachable = true; } catch {}
+    set(id, "bad", reachable ? host + " is reachable, but does not let websites read this feed." : host + " could not be reached. It may be blocked.");
+    return;
+  }
+  const item = [...new DOMParser().parseFromString(xml, "text/xml").querySelectorAll("item")].find(i => i.querySelector("enclosure[url]"));
+  if (!item) { set(id, "bad", host + " sent no episodes. A company filter may have replaced the reply."); return; }
+  const src = item.querySelector("enclosure").getAttribute("url").replace(/^http:/, "https:");
+  const from = new URL(src).host;
+  label.textContent = name + ": " + (item.querySelector("title")?.textContent || "latest episode");
+  set(id, "wait", "Episode list loaded from " + host + ". Press play in step 3B.");
+  audio.addEventListener("playing", () => set(id, "ok", "Episode list and sound work (" + host + ", " + from + ")."));
+  audio.addEventListener("error", () => set(id, "bad", "The episode list works, but the sound did not load from " + from + " or a server it forwards to."));
+  audio.src = src;
+}
+Object.keys(FEEDS).forEach(loadFeed);
+
+// Vimeo reports its state through messages
+const vimeo = $("vimeo"), VIMEO = "https://player.vimeo.com";
+const tellVimeo = m => vimeo.contentWindow.postMessage(JSON.stringify(m), "*");
+addEventListener("message", e => {
+  if (e.origin !== VIMEO || e.source !== vimeo.contentWindow) return;
+  let m = e.data; if (typeof m === "string") { try { m = JSON.parse(m); } catch { return; } }
+  if (m.event === "ready") {
+    tellVimeo({method:"addEventListener", value:"playing"}); tellVimeo({method:"addEventListener", value:"error"});
+    if (tests.vimeo.state !== "ok") set("vimeo", "wait", "The player is ready. Press play.");
+  } else if (m.event === "playing") set("vimeo", "ok", "The video played.");
+  else if (m.event === "error" && tests.vimeo.state !== "ok") set("vimeo", "bad", "The Vimeo player reported an error.");
+});
+
 // Site shell: sections are placeholders until their stage is built
 const SECTIONS = {
   home: ["Home", "Your personalised feed will appear here. Planned for stage 3."],
@@ -210,6 +280,7 @@ function show(){
   const h = location.hash.slice(1), id = Object.hasOwn(SECTIONS, h) ? h : "test";
   // YouTube's rules do not allow playback from a hidden player
   if (id !== "test" && player && player.pauseVideo) player.pauseVideo();
+  if (id !== "test") tellVimeo({method:"pause"});
   $("test").hidden = id !== "test"; $("soon").hidden = id === "test";
   $("soon-title").textContent = SECTIONS[id][0]; $("soon-text").textContent = SECTIONS[id][1];
   for (const a of $("nav").children) a.hash === "#" + id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
