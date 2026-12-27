@@ -1,1 +1,48 @@
-# My-Tube
+# My Tube
+
+A personal video site for studying. Plain HTML, CSS and JavaScript, no build step. Videos play only in the official YouTube player.
+
+Status: stage 1. The connection test works; all other sections are empty placeholders.
+
+## Create your YouTube API key
+
+Free, no payment card needed for this API. Use a private Google account.
+
+1. Open https://console.cloud.google.com and create a new project, for example "My Tube".
+2. Open **APIs & Services > Library**, search for **YouTube Data API v3** and click **Enable**.
+3. Open **APIs & Services > Credentials**, then **Create credentials > API key**.
+4. Under **Application restrictions**, choose **Websites** and add these two entries:
+   - `tyrxno.github.io`
+   - `tyrxno.github.io/*`
+5. Under **API restrictions**, choose **Restrict key** and tick only **YouTube Data API v3**. Leave the service account option off.
+6. Save and copy the key. New settings can take a few minutes to work.
+
+Enter the key only on the site itself. Never put it in this repository, in a chat or in an email.
+
+The website entry covers every site under `tyrxno.github.io`, because browsers send Google only the domain and not the folder.
+
+## Free daily limits
+
+- 10,000 units a day. Loading video details, channel details or a channel's uploads costs 1 unit per request.
+- Searches have a separate limit of 100 a day.
+- Limits reset at midnight Pacific Time, which is 09:00 in Switzerland for most of the year.
+
+Source: https://developers.google.com/youtube/data/determine_quota_cost
+
+## Plan
+
+1. Skeleton and connection test (this version)
+2. Subscriptions import, feed, watch page with notes
+3. Personalised home, study mode, search, saved lists, history
+4. Final hosting, backup and user guide
+
+## YouTube rules that shape the design
+
+- The small player must stay visible, be at least 200 by 200 pixels and have nothing on top of it. Playing in the background or while hidden is not allowed.
+- Stored YouTube data must be refreshed or deleted after 30 days. Exports should hold your own notes and lists plus video IDs, not old YouTube data.
+- YouTube's search results must not be altered or mixed with other sources. Search will show them as delivered.
+- YouTube does not allow new metrics to be calculated from its data. Ranking should therefore rely on your own choices (topics, followed channels, saves, thumbs), and show no invented video or channel scores. Using recency and length for ranking is a grey area.
+- The site must not copy YouTube's core experience without adding its own value. Notes, study mode and subject lists are that value.
+- The site must link to YouTube's terms and have a privacy policy.
+
+Sources: https://developers.google.com/youtube/terms/developer-policies and https://developers.google.com/youtube/terms/required-minimum-functionality
