@@ -2,7 +2,11 @@
 
 A personal video site for studying. Plain HTML, CSS and JavaScript, no build step. Videos play only in the official YouTube player.
 
-Status: stage 1. The connection test works; all other sections are empty placeholders.
+Working now: podcasts and videos. The other sections are empty placeholders. The connection test is in `test.html`.
+
+- **Podcasts** are read from each show's public feed and play from the show's own server. Shows can be added by name (Apple's podcast search) or by feed address.
+- **Videos** are MIT OpenCourseWare finance lectures (CC BY-NC-SA, hosted by the Internet Archive) and Vimeo videos in Vimeo's official player.
+- Your shows, videos and listening positions are saved only in your browser. There is no export yet.
 
 ## Create your YouTube API key
 
@@ -31,8 +35,8 @@ Source: https://developers.google.com/youtube/data/determine_quota_cost
 
 ## Plan
 
-1. Skeleton and connection test (this version)
-2. Subscriptions import, feed, watch page with notes
+1. Skeleton and connection test (done)
+2. Podcasts and videos (this version), subscriptions import, feed, watch page with notes
 3. Personalised home, study mode, search, saved lists, history
 4. Final hosting, backup and user guide
 
