@@ -35,6 +35,10 @@ li{display:flex;gap:16px;align-items:center;padding:12px 0;border-top:1px solid 
 li>div{flex:1;min-width:0}li strong{display:block;overflow-wrap:anywhere}li button{flex:none}
 .show{display:flex;gap:16px;align-items:center;margin-bottom:12px}.show>div{flex:1;min-width:0}.show h2{margin:0}
 .show img{width:72px;height:72px;border-radius:8px;object-fit:cover}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:20px}
+.card{align-self:start;display:block;width:100%;padding:0;border:0;background:none;text-align:left;font-weight:400}
+.card img,.card .blank{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--line);margin-bottom:8px}
+.card strong{display:block;line-height:1.35;overflow-wrap:anywhere}.card:hover strong{color:var(--acc)}
 #stage video,#stage iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:8px;background:#000;margin-bottom:12px}
 #bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 24px;display:flex;gap:16px;align-items:center}
 #bar>div{flex:1;min-width:0}#bar strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -44,7 +48,7 @@ audio{flex:2;min-width:0;height:40px}
 </head>
 <body>
 <div class="app">
-<nav aria-label="Main"><div class="brand">My Tube</div><div id="nav"></div><a href="test.html">Connection test</a></nav>
+<nav aria-label="Main"><div class="brand">My Tube</div><div id="nav"></div><a href="test.html">Video test</a></nav>
 <main>
 <div id="podcasts" hidden>
 <h1>Podcasts</h1>
@@ -60,14 +64,14 @@ audio{flex:2;min-width:0;height:40px}
 </div>
 <div id="videos" hidden>
 <h1>Videos</h1>
-<p class="mute">Finance lectures and Vimeo videos. A video pauses when you leave this page.</p>
-<p>Bloomberg videos play only on Bloomberg's own site: <a href="https://www.bloomberg.com/originals" target="_blank" rel="noopener">Bloomberg Originals</a> (opens a new tab).</p>
+<p class="mute">Market shows and finance lectures. A video pauses when you leave this page.</p>
+<p>Bloomberg's TV shows play only on Bloomberg's own site: <a id="bbg" href="https://www.bloomberg.com/originals" target="_blank" rel="noopener">Bloomberg Originals</a> (opens a small window).</p>
 <div class="panel" id="stage" hidden></div>
 <div class="tabs" id="sets"></div>
 <div class="panel" id="clips" aria-live="polite"></div>
 <form class="panel" id="add-vimeo">
-<label for="v">Add a Vimeo video</label>
-<div class="field"><input id="v" placeholder="https://vimeo.com/..." autocomplete="off"><button class="main">Add</button></div>
+<label for="v">Follow a Vimeo channel or add one Vimeo video</label>
+<div class="field"><input id="v" placeholder="https://vimeo.com/stifel or https://vimeo.com/1257075626" autocomplete="off"><button class="main">Add</button></div>
 <p class="d" id="v-msg" role="status" style="margin:8px 0 0"></p>
 </form>
 </div>
@@ -200,22 +204,69 @@ $("add-show").addEventListener("submit", async ev => {
   } catch { msg.textContent = "Apple's podcast search could not be reached. You can paste the show's feed address instead."; }
 });
 
-// Videos: MIT courses at the Internet Archive, and Vimeo through its official player
+// Videos play in Vimeo's official player, or as files from the Internet Archive.
+// Channel lists come from Vimeo's old public interface. It needs no key, but Vimeo no longer maintains it.
+// min: shortest length in seconds. skip: titles that are not about markets.
+let channels = store.get("channels", [
+  {name:"NYSE TV", user:"user105420612", min:180, skip:"welcomes|HLTH|head coach|weather"},
+  {name:"Stifel", user:"stifel", min:180, skip:"budget bunny|commercial"},
+  {name:"Hedgeweek", user:"user38261185", min:300},
+  {name:"Bloomberg events", user:"bloomberg", min:600},
+  {name:"Bruegel", user:"bruegel", min:600, skip:"^test$|^untitled"}
+]);
+const channelCache = {};
+async function readChannel(c, pages){
+  const have = channelCache[c.user];
+  if (have && have.pages >= pages) return have.items;
+  // Vimeo serves at most three pages of 20
+  const lists = await Promise.all(Array.from({length:pages}, async (_, i) => {
+    const res = await fetch("https://vimeo.com/api/v2/" + encodeURIComponent(c.user) + "/videos.json?page=" + (i + 1), {signal: AbortSignal.timeout(20000)});
+    if (!res.ok) { if (i) return []; throw new Error("status " + res.status); }
+    return res.json();
+  }));
+  const skip = c.skip && new RegExp(c.skip, "i"), titles = new Set();
+  const items = lists.flat().filter(v => v.embed_privacy === "anywhere" && v.duration >= (c.min || 0) && !(skip && skip.test(v.title)) && !titles.has(v.title) && titles.add(v.title))
+    .map(v => ({id:Number(v.id), title:v.title, author:c.name, sec:v.duration, at:v.upload_date, img:v.thumbnail_large}));
+  channelCache[c.user] = {pages, items};
+  return items;
+}
+function card(v){
+  const img = /^https:\/\/i\.vimeocdn\.com\//.test(v.img || "") ? el("img", {alt:"", loading:"lazy", src:v.img, onerror(){ this.replaceWith(el("span", {className:"blank"})); }}) : el("span", {className:"blank"});
+  const day = new Date(v.at.slice(0, 10)).toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"});
+  return el("button", {type:"button", className:"card", onclick:() => playVimeo(v)}, img, el("strong", {textContent:v.title}), el("span", {className:"d", textContent:[v.author, day, length(v.sec), status("vimeo/" + v.id)].filter(Boolean).join(" · ")}));
+}
+async function drawChannel(c, box, stale){
+  if (!c || !channelCache[c.user] || channelCache[c.user].pages < 3) box.replaceChildren("Loading videos.");
+  // "Latest" takes a few videos from each channel, so that one busy channel does not fill the page
+  const results = await Promise.allSettled(c ? [readChannel(c, 3)] : channels.map(x => readChannel(x, 1)));
+  if (stale()) return;
+  const items = results.flatMap(x => x.status === "fulfilled" ? (c ? x.value : x.value.slice(0, 6)) : []).sort((a, b) => b.at.localeCompare(a.at));
+  const failed = results.filter(x => x.status === "rejected").length, out = [];
+  if (c) out.push(el("div", {className:"show"}, el("div", {}, el("h2", {textContent:c.name}), el("a", {className:"d", href:"https://vimeo.com/" + c.user, target:"_blank", rel:"noopener", textContent:"Channel on Vimeo"})),
+    el("button", {type:"button", textContent:"Unfollow", onclick:() => { channels = channels.filter(x => x !== c); store.set("channels", channels); set = "latest"; drawVideos(); }})));
+  if (failed) out.push(el("p", {className:"err", textContent:failed === results.length ? "The video list could not be loaded from vimeo.com." : failed + " of " + results.length + " channels could not be loaded."}));
+  if (items.length) out.push(el("div", {className:"grid"}, ...items.map(card)));
+  else if (!failed) out.push(channels.length ? "No videos found." : "You follow no channels. Add one below.");
+  box.replaceChildren(...out);
+}
 const COURSES = [
   {name:"Finance Theory (MIT)", id:"MIT15.401F08", credit:"Andrew Lo, MIT OpenCourseWare", license:"https://creativecommons.org/licenses/by-nc-sa/3.0/"},
   {name:"Maths in Finance (MIT)", id:"MIT18.S096F13", credit:"MIT OpenCourseWare", license:"https://creativecommons.org/licenses/by-nc-sa/3.0/"}
 ];
 const courseCache = {};
-let set = 0;
+let set = "latest";
 async function drawVideos(){
-  const names = [...COURSES.map(c => c.name), "My Vimeo videos"], mine = set, box = $("clips");
-  $("sets").replaceChildren(...names.map((n, i) => { const b = el("button", {type:"button", textContent:n, onclick:() => { set = i; drawVideos(); }}); b.setAttribute("aria-pressed", i === set); return b; }));
-  const c = COURSES[set];
-  if (!c) {
-    box.replaceChildren(vimeos.length ? el("ul", {}, ...vimeos.map(v => row(v.title, [v.author, length(v.sec)], "Play", () => playVimeo(v),
+  const tabs = [["latest", "Latest"], ...channels.map(c => [c.user, c.name]), ...COURSES.map(c => [c.id, c.name]), ["saved", "My Vimeo videos"]];
+  if (!tabs.some(t => t[0] === set)) set = "latest";
+  const mine = set, box = $("clips");
+  $("sets").replaceChildren(...tabs.map(([id, name]) => { const b = el("button", {type:"button", textContent:name, onclick:() => { set = id; drawVideos(); }}); b.setAttribute("aria-pressed", id === set); return b; }));
+  if (set === "saved") {
+    box.replaceChildren(vimeos.length ? el("ul", {}, ...vimeos.map(v => row(v.title, [v.author, length(v.sec), status("vimeo/" + v.id)], "Play", () => playVimeo(v),
       el("button", {type:"button", textContent:"Remove", onclick:() => { vimeos = vimeos.filter(x => x !== v); store.set("vimeo", vimeos); drawVideos(); }})))) : "No videos yet. Add a Vimeo link below.");
     return;
   }
+  const c = COURSES.find(x => x.id === set);
+  if (!c) return drawChannel(channels.find(x => x.user === set), box, () => set !== mine);
   try {
     if (!courseCache[c.id]) {
       box.replaceChildren("Loading lectures.");
@@ -237,9 +288,22 @@ function playLecture(c, f){
   v.addEventListener("error", () => $("stage").append(el("p", {className:"err", textContent:"The video could not be loaded. Its server may be blocked."})));
   openStage(v, f.title || f.name); v.currentTime = progress[key]?.t || 0; v.play().catch(() => {});
 }
+const VIMEO = "https://player.vimeo.com";
+let vimeoKey = null, vimeoSave = 0;
 function playVimeo(v){
-  openStage(el("iframe", {title:v.title, allow:"autoplay; fullscreen; encrypted-media", src:"https://player.vimeo.com/video/" + v.id + "?muted=1&dnt=1" + (v.h ? "&h=" + v.h : "")}), v.title);
+  const t = progress["vimeo/" + v.id]?.t;
+  openStage(el("iframe", {title:v.title, allow:"autoplay; fullscreen; encrypted-media; picture-in-picture", src:VIMEO + "/video/" + v.id + "?muted=1&dnt=1" + (v.h ? "&h=" + v.h : "") + (t ? "#t=" + t + "s" : "")}), v.title);
+  vimeoKey = "vimeo/" + v.id;
 }
+// Vimeo's player reports its position through messages, which makes "Continue at" possible
+addEventListener("message", e => {
+  const f = $("stage").querySelector("iframe");
+  if (!f || e.origin !== VIMEO || e.source !== f.contentWindow) return;
+  let m = e.data; if (typeof m === "string") { try { m = JSON.parse(m); } catch { return; } }
+  if (m.event === "ready") for (const value of ["timeupdate", "play"]) f.contentWindow.postMessage(JSON.stringify({method:"addEventListener", value}), VIMEO);
+  else if (m.event === "play") audio.pause();
+  else if (m.event === "timeupdate" && m.data && Date.now() - vimeoSave > 5000) { vimeoSave = Date.now(); savePos(vimeoKey, {currentTime:m.data.seconds, duration:m.data.duration}); }
+});
 function pauseVideo(){
   $("stage").querySelector("video")?.pause();
   $("stage").querySelector("iframe")?.contentWindow.postMessage('{"method":"pause"}', "*");
@@ -249,15 +313,28 @@ $("add-vimeo").addEventListener("submit", async ev => {
   const link = $("v").value.trim(), msg = $("v-msg");
   if (!/^https:\/\/(www\.)?vimeo\.com\//.test(link)) { msg.textContent = "Please paste a link that starts with https://vimeo.com/"; return; }
   msg.textContent = "Checking.";
+  const user = /^https:\/\/(?:www\.)?vimeo\.com\/([a-z][\w-]*)(?:\/videos)?\/?(?:[?#].*)?$/i.exec(link)?.[1].toLowerCase();
+  if (user) {
+    try {
+      const res = await fetch("https://vimeo.com/api/v2/" + user + "/info.json", {signal: AbortSignal.timeout(15000)});
+      if (!res.ok) { msg.textContent = "No Vimeo channel was found at this address."; return; }
+      const name = (await res.json()).display_name || user;
+      if (!channels.some(c => c.user === user)) { channels.push({name, user}); store.set("channels", channels); }
+      $("v").value = ""; msg.textContent = "You now follow " + name + "."; set = user; drawVideos();
+    } catch { msg.textContent = "vimeo.com could not be reached. It may be blocked."; }
+    return;
+  }
   try {
     const res = await fetch("https://vimeo.com/api/oembed.json?url=" + encodeURIComponent(link), {signal: AbortSignal.timeout(15000)});
     if (!res.ok) { msg.textContent = "Vimeo does not allow this video to play on other sites, or it does not exist."; return; }
     const d = await res.json(), id = Number(d.video_id); if (!id) throw new Error();
     const h = /[?&;]h=([0-9a-f]+)/.exec(d.html || "")?.[1];
     if (!vimeos.some(v => v.id === id)) { vimeos.unshift({id, h, title:d.title, author:d.author_name, sec:d.duration}); store.set("vimeo", vimeos); }
-    $("v").value = ""; msg.textContent = "Added."; set = COURSES.length; drawVideos();
+    $("v").value = ""; msg.textContent = "Added."; set = "saved"; drawVideos();
   } catch { msg.textContent = "vimeo.com could not be reached. It may be blocked."; }
 });
+
+$("bbg").addEventListener("click", ev => { if (open(ev.target.href, "mytube-player", "popup,width=720,height=480")) ev.preventDefault(); });
 
 // Navigation
 const PAGES = {
