@@ -73,6 +73,7 @@ audio{flex:2;min-width:0;height:40px}
 <label for="v">Follow a Vimeo channel or add one Vimeo video</label>
 <div class="field"><input id="v" placeholder="https://vimeo.com/stifel or https://vimeo.com/1257075626" autocomplete="off"><button class="main">Add</button></div>
 <p class="d" id="v-msg" role="status" style="margin:8px 0 0"></p>
+<div id="more"><p class="d" style="margin:12px 0 0">More finance channels to follow:</p><div class="tabs" id="more-list" style="margin:8px 0 0"></div></div>
 </form>
 </div>
 <div id="soon" hidden><h1 id="soon-title"></h1><p class="mute" id="soon-text"></p></div>
@@ -210,10 +211,29 @@ $("add-show").addEventListener("submit", async ev => {
 let channels = store.get("channels", [
   {name:"NYSE TV", user:"user105420612", min:180, skip:"welcomes|HLTH|head coach|weather"},
   {name:"Stifel", user:"stifel", min:180, skip:"budget bunny|commercial"},
+  {name:"Trader TV", user:"tradertvnet", min:180, skip:"highlights|awards"},
+  {name:"Markets in a Minute (RBC)", user:"brewindolphin", min:120, skip:"race for|programme|EMS video"},
+  {name:"SIFMA", user:"user22651405", min:600},
   {name:"Hedgeweek", user:"user38261185", min:300},
   {name:"Bloomberg events", user:"bloomberg", min:600},
-  {name:"Bruegel", user:"bruegel", min:600, skip:"^test$|^untitled"}
+  {name:"The Market (German)", user:"user184302316", min:600}
 ]);
+const SUGGESTED = [
+  {name:"Bruegel (EU economy)", user:"bruegel", min:600, skip:"^test$|^untitled"},
+  {name:"TAM monthly review", user:"tamassetmanagement", min:300, skip:"charity"},
+  {name:"CG Asset Management", user:"user118619611", min:300},
+  {name:"Cerity Partners outlook", user:"ceritypartners", min:180, skip:"careers|works with"},
+  {name:"Greenwood First Week", user:"greenwoodcapital", min:300},
+  {name:"Fund manager interviews", user:"thewealthadvisor", min:300},
+  {name:"True Wealth (German)", user:"truewealthch", min:120}
+];
+function drawSuggested(){
+  const left = SUGGESTED.filter(x => !channels.some(c => c.user === x.user));
+  $("more").hidden = !left.length;
+  $("more-list").replaceChildren(...left.map(x => el("button", {type:"button", textContent:"+ " + x.name, onclick:() => { channels.push(x); store.set("channels", channels); set = x.user; drawVideos(); $("sets").scrollIntoView({block:"start"}); }})));
+}
+// Some channels publish with their working file names, such as "195801_Name_V1"
+const tidy = t => t.replace(/^\d{4,}_/, "").replace(/[ _](timeline )?v\d+$/i, "").replace(/_/g, " ").trim() || t;
 const channelCache = {};
 async function readChannel(c, pages){
   const have = channelCache[c.user];
@@ -226,7 +246,7 @@ async function readChannel(c, pages){
   }));
   const skip = c.skip && new RegExp(c.skip, "i"), titles = new Set();
   const items = lists.flat().filter(v => v.embed_privacy === "anywhere" && v.duration >= (c.min || 0) && !(skip && skip.test(v.title)) && !titles.has(v.title) && titles.add(v.title))
-    .map(v => ({id:Number(v.id), title:v.title, author:c.name, sec:v.duration, at:v.upload_date, img:v.thumbnail_large}));
+    .map(v => ({id:Number(v.id), title:tidy(v.title), author:c.name, sec:v.duration, at:v.upload_date, img:v.thumbnail_large}));
   channelCache[c.user] = {pages, items};
   return items;
 }
@@ -240,7 +260,7 @@ async function drawChannel(c, box, stale){
   // "Latest" takes a few videos from each channel, so that one busy channel does not fill the page
   const results = await Promise.allSettled(c ? [readChannel(c, 3)] : channels.map(x => readChannel(x, 1)));
   if (stale()) return;
-  const items = results.flatMap(x => x.status === "fulfilled" ? (c ? x.value : x.value.slice(0, 6)) : []).sort((a, b) => b.at.localeCompare(a.at));
+  const items = results.flatMap(x => x.status === "fulfilled" ? (c ? x.value : x.value.slice(0, 4)) : []).sort((a, b) => b.at.localeCompare(a.at));
   const failed = results.filter(x => x.status === "rejected").length, out = [];
   if (c) out.push(el("div", {className:"show"}, el("div", {}, el("h2", {textContent:c.name}), el("a", {className:"d", href:"https://vimeo.com/" + c.user, target:"_blank", rel:"noopener", textContent:"Channel on Vimeo"})),
     el("button", {type:"button", textContent:"Unfollow", onclick:() => { channels = channels.filter(x => x !== c); store.set("channels", channels); set = "latest"; drawVideos(); }})));
@@ -258,6 +278,7 @@ let set = "latest";
 async function drawVideos(){
   const tabs = [["latest", "Latest"], ...channels.map(c => [c.user, c.name]), ...COURSES.map(c => [c.id, c.name]), ["saved", "My Vimeo videos"]];
   if (!tabs.some(t => t[0] === set)) set = "latest";
+  drawSuggested();
   const mine = set, box = $("clips");
   $("sets").replaceChildren(...tabs.map(([id, name]) => { const b = el("button", {type:"button", textContent:name, onclick:() => { set = id; drawVideos(); }}); b.setAttribute("aria-pressed", id === set); return b; }));
   if (set === "saved") {

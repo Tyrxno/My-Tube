@@ -5,7 +5,7 @@ A personal video site for studying. Plain HTML, CSS and JavaScript, no build ste
 Working now: podcasts and videos. The other sections are empty placeholders. The video test is in `test.html`.
 
 - **Podcasts** are read from each show's public feed and play from the show's own server. Shows can be added by name (Apple's podcast search) or by feed address.
-- **Videos** come from Vimeo channels you follow (NYSE TV, Stifel, Hedgeweek, Bloomberg events and Bruegel to start with) in Vimeo's official player, and from MIT OpenCourseWare finance lectures (CC BY-NC-SA, hosted by the Internet Archive). Follow more channels or add single videos by link.
+- **Videos** come from Vimeo channels you follow (NYSE TV, Stifel, Trader TV, RBC, SIFMA, Hedgeweek, Bloomberg events and The Market to start with, and more suggested on the page) in Vimeo's official player, and from MIT OpenCourseWare finance lectures (CC BY-NC-SA, hosted by the Internet Archive). Follow more channels or add single videos by link.
 - The channel lists use Vimeo's old public interface (`vimeo.com/api/v2`). It needs no key, but Vimeo no longer maintains it. If it stops, single videos can still be added by link.
 - **Video test** tries YouTube's player without its script, CNBC, SRF, TED, Bloomberg and a small YouTube window, and writes a report to copy.
 - Your shows, videos and listening positions are saved only in your browser. There is no export yet.
